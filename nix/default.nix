@@ -14,6 +14,7 @@ pkgs: {
 				libxcb
 				libxft
 				libxinerama
+				libxrandr
 			];
 
 			installFlags = ["PREFIX=$(out)"];

@@ -42,6 +42,7 @@
 #ifdef XINERAMA
 #include <X11/extensions/Xinerama.h>
 #endif /* XINERAMA */
+#include <X11/extensions/Xrandr.h>
 #include <X11/Xft/Xft.h>
 #include <X11/Xcursor/Xcursor.h>
 #include <X11/Xlib-xcb.h>
@@ -99,6 +100,7 @@ Window root, wmcheckwin;
 xcb_connection_t *xcon;
 Workspace *workspaces[NUMTAGS];
 static int workspace_launched[NUMTAGS];
+static int randr_event_base = -1;
 
 static void
 launchworkspace(unsigned int workspace)
@@ -2327,9 +2329,22 @@ run(void)
 	XEvent ev;
 	/* main event loop */
 	XSync(dpy, False);
-	while (running && !XNextEvent(dpy, &ev))
-		if (handler[ev.type])
+	while (running && !XNextEvent(dpy, &ev)) {
+		if (randr_event_base >= 0 && (ev.type == randr_event_base + RRScreenChangeNotify
+		    || ev.type == randr_event_base + RRNotify)) {
+			XEvent configure = {0};
+			XWindowAttributes attributes;
+			if (ev.type == randr_event_base + RRScreenChangeNotify)
+				XRRUpdateConfiguration(&ev);
+			if (XGetWindowAttributes(dpy, root, &attributes)) {
+				configure.xconfigure.window = root;
+				configure.xconfigure.width = attributes.width;
+				configure.xconfigure.height = attributes.height;
+				configurenotify(&configure);
+			}
+		} else if (ev.type < LASTEvent && handler[ev.type])
 			handler[ev.type](&ev); /* call handler */
+	}
 }
 
 void
@@ -2881,6 +2896,13 @@ setup(void)
 		|LeaveWindowMask|StructureNotifyMask|PropertyChangeMask;
 	XChangeWindowAttributes(dpy, root, CWEventMask|CWCursor, &wa);
 	XSelectInput(dpy, root, wa.event_mask);
+	{
+		int error_base;
+		if (XRRQueryExtension(dpy, &randr_event_base, &error_base))
+			XRRSelectInput(dpy, root, RRScreenChangeNotifyMask | RRCrtcChangeNotifyMask | RROutputChangeNotifyMask);
+		else
+			randr_event_base = -1;
+	}
 	grabkeys();
 	focus(NULL);
 }
@@ -3490,6 +3512,7 @@ updategeom(void)
 		/* removed monitors if n > nn */
 		for (i = nn; i < n; i++) {
 			for (m = mons; m && m->next; m = m->next);
+			dirty = 1;
 			while ((c = m->clients)) {
 				dirty = 1;
 				m->clients = c->next;

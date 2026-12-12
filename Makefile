@@ -44,7 +44,7 @@ tests: ${TEST_OBJ} ${UTIL_OBJ}
 	${CC} -o $@ $^ ${LDFLAGS} ${CRITERION_LIBS}
 
 dwm: ${OBJ} ${UTIL_OBJ}
-	${CC} -o $@ $^ ${LDFLAGS}
+	${CC} -o $@ $^ ${LDFLAGS} -lXrandr
 
 install: all
 	mkdir -p ${DESTDIR}${PREFIX}/bin
